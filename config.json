@@ -14,15 +14,22 @@
   "labels": [],
   "location": {
     "name": "GHR Callisto",
-    "address": "",
+    "address": "Samarvarni, Silvassa, Dadra and Nagar Haveli and Daman and Diu 396230",
     "mapsUrl": "https://maps.app.goo.gl/QdzLHo2yDR6N8xqh7?g_st=aw",
-    "lat": null,
-    "lng": null
+    "lat": 20.26248,
+    "lng": 73.007415
   },
   "views360": [],
   "surroundings": {
-    "forest": true,
-    "trees": 3500,
-    "treeColor": "#3f6d3a"
+    "forest": false,
+    "satellite": {
+      "image": "images/satellite.jpg",
+      "widthM": 1185.2,
+      "rotation": 0,
+      "offset": [
+        -49.4,
+        33.3
+      ]
+    }
   }
 }

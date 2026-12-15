@@ -301,7 +301,7 @@ function buildSurroundings(){
   new THREE.TextureLoader().load(sat.image,t=>{
    t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
    const w=sat.widthM||R*6,h=w*t.image.height/t.image.width;
-   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,polygonOffset:true,polygonOffsetFactor:-2,toneMapped:false}));
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,polygonOffset:true,polygonOffsetFactor:-2,toneMapped:false,fog:false}));
    m.rotation.x=-Math.PI/2;m.rotation.z=THREE.MathUtils.degToRad(sat.rotation||0);
    const o=sat.offset||[0,0];m.position.set(center.x+o[0],gy+.02,center.z+o[1]);
    m.userData.sat=true;surr.add(m);satMesh=m;
