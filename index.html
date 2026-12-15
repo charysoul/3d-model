@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D Site Tour</title>
+<meta name="description" content="Interactive 3D site tour with reference image gallery.">
+<style>
+:root{--bg:#0d141b;--panel:rgba(13,20,27,.78);--fg:#eef3f7;--mut:#a4b3c0;--acc:#e9b04f;--line:rgba(255,255,255,.14);--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.glass{background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line)}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- pins / labels drawn over the model -->
+<style>
+#pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.pin{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;border:0;background:none;padding:0}
+.pin .b{width:34px;height:34px;border-radius:50%;border:2px solid #fff;background:var(--acc) center/cover;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.pin .t{width:2px;height:12px;background:#fff}
+.pin:hover .b{transform:scale(1.12)}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(13,20,27,.82);border:1px solid var(--line);white-space:nowrap;pointer-events:none}
+</style>
+<div id="pins"></div>
+
+<!-- top bar -->
+<style>
+.top{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.brand{border-radius:var(--r);padding:9px 13px;pointer-events:auto;max-width:60vw}
+.brand b{display:block;font-size:16px;letter-spacing:.3px}
+.brand span{font-size:12px;color:var(--mut)}
+.tbtns{display:flex;gap:6px;pointer-events:auto}
+.ib{border-radius:12px;padding:9px 12px;font-size:13px;display:flex;align-items:center;gap:6px}
+.ib svg{width:17px;height:17px}
+.ib:hover{background:rgba(255,255,255,.12)}
+</style>
+<div class="top">
+  <div class="brand glass"><b id="title">3D Site Tour</b><span id="tagline"></span></div>
+  <div class="tbtns">
+    <button class="ib glass" id="galBtn" aria-label="Open image gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg><span>Gallery</span></button>
+    <button class="ib glass" id="fsBtn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</div>
+
+<!-- bottom dock -->
+<style>
+.dock{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px;align-items:center;pointer-events:none}
+.row{display:flex;gap:4px;border-radius:var(--r);padding:5px;pointer-events:auto;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row button,.row label{font-size:12.5px;background:transparent;border:0;border-radius:10px;padding:8px 11px;white-space:nowrap;cursor:pointer}
+.row button:hover,.row label:hover{background:rgba(255,255,255,.1)}
+.row button.on{background:var(--acc);color:#20160a;font-weight:600}
+#hint{position:fixed;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);font-size:12px;color:var(--mut);border-radius:999px;padding:6px 12px;transition:opacity .6s;pointer-events:none;white-space:nowrap}
+</style>
+<div id="hint" class="glass">Drag to orbit · pinch or scroll to zoom · tap a pin</div>
+<div class="dock">
+  <div class="row glass" id="views">
+    <button data-v="overview" class="on">Overview</button>
+    <button data-v="front">Front</button>
+    <button data-v="side">Side</button>
+    <button data-v="top">Top</button>
+    <button data-v="street">Street</button>
+  </div>
+  <div class="row glass">
+    <button id="rotBtn">Auto-rotate</button>
+    <button id="nightBtn">Night</button>
+    <button id="pinBtn" class="on">Pins</button>
+    <label>Open file<input id="file" type="file" accept=".glb,.gltf" hidden></label>
+  </div>
+</div>
+
+<!-- loader -->
+<style>
+#loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0d141b center/cover no-repeat;transition:opacity .6s}
+#loader::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,20,27,.55),rgba(13,20,27,.88))}
+#loader.gone{opacity:0;pointer-events:none}
+.lbox{position:relative;width:min(360px,86vw);text-align:center}
+.lbox h1{font-size:26px;margin:0 0 4px;letter-spacing:.4px}
+.lbox p{margin:0 0 18px;color:var(--mut);font-size:13.5px}
+.bar{height:6px;border-radius:9px;background:rgba(255,255,255,.15);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#lstat{margin-top:10px;font-size:12.5px;color:var(--mut);min-height:18px}
+.lbtns{display:none;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.lbtns.show{display:flex}
+.pbtn{border:0;border-radius:10px;padding:10px 14px;font-size:13px;background:var(--acc);color:#20160a;font-weight:600}
+.sbtn{border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;background:rgba(255,255,255,.08)}
+</style>
+<div id="loader">
+  <div class="lbox">
+    <h1 id="ltitle">Loading</h1>
+    <p id="ltag"></p>
+    <div class="bar"><i id="lbar"></i></div>
+    <div id="lstat">Preparing…</div>
+    <div class="lbtns" id="lbtns">
+      <label class="pbtn">Open a .glb file<input id="file2" type="file" accept=".glb,.gltf" hidden></label>
+      <button class="sbtn" id="lgal">View images</button>
+    </div>
+  </div>
+</div>
+
+<!-- gallery sheet -->
+<style>
+#sheet{position:fixed;inset:0;background:rgba(5,9,13,.6);display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+#sheet.open{opacity:1;pointer-events:auto}
+.sbody{width:min(900px,100%);max-height:78vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));transform:translateY(30px);transition:transform .25s}
+#sheet.open .sbody{transform:none}
+.shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.shead b{font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{border:0;padding:0;border-radius:12px;overflow:hidden;background:#1b2631;text-align:left;position:relative}
+.tile img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.tile span{display:block;padding:7px 9px;font-size:12.5px}
+.tile em{position:absolute;top:7px;right:7px;font-style:normal;font-size:10.5px;background:var(--acc);color:#20160a;border-radius:999px;padding:2px 7px;font-weight:600}
+.empty{color:var(--mut);font-size:13px;padding:20px 4px}
+.x{border:0;background:rgba(255,255,255,.1);border-radius:10px;width:36px;height:36px;font-size:20px;line-height:1}
+</style>
+<div id="sheet" aria-hidden="true">
+  <div class="sbody glass">
+    <div class="shead"><b>Reference images</b><button class="x" id="sheetX" aria-label="Close">×</button></div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<!-- lightbox -->
+<style>
+#lb{position:fixed;inset:0;background:rgba(3,6,9,.94);display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .25s}
+#lb.open{opacity:1;pointer-events:auto}
+.lbtop{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;gap:10px}
+.lbtop span{font-size:12.5px;color:var(--mut)}
+.lbstage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0;touch-action:pan-y}
+.lbstage img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;transition:opacity .2s}
+.nav{position:absolute;top:50%;transform:translateY(-50%);border:0;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);font-size:22px}
+.nav.p{left:10px}.nav.n{right:10px}
+.lbcap{padding:10px 16px calc(14px + env(safe-area-inset-bottom));text-align:center}
+.lbcap b{display:block;font-size:15px}
+.lbcap p{margin:4px 0 0;color:var(--mut);font-size:13px}
+.lbcap button{margin-top:10px}
+</style>
+<div id="lb" aria-hidden="true">
+  <div class="lbtop"><span id="lbn"></span><button class="x" id="lbX" aria-label="Close">×</button></div>
+  <div class="lbstage" id="lbstage">
+    <img id="lbimg" alt="">
+    <button class="nav p" id="lbP" aria-label="Previous">‹</button>
+    <button class="nav n" id="lbN" aria-label="Next">›</button>
+  </div>
+  <div class="lbcap"><b id="lbt"></b><p id="lbc"></p><button class="sbtn" id="lbGo" hidden>Show on model</button></div>
+</div>
+
+<!-- edit-mode toast (open the page with ?edit to pick pin positions) -->
+<style>
+#toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translateX(-50%);border-radius:12px;padding:9px 12px;font-size:12.5px;display:none;gap:8px;align-items:center;max-width:94vw}
+#toast.show{display:flex}
+#toast code{font-size:12px;color:var(--acc)}
+</style>
+<div id="toast" class="glass"><span>Tap the model to get a position</span><code id="tpos"></code><button class="sbtn" id="tcopy" style="padding:6px 10px">Copy</button></div>
+
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const $=id=>document.getElementById(id);
+const EDIT=new URLSearchParams(location.search).has('edit');
+
+/* ---------- config ---------- */
+let cfg={title:'3D Site Tour',tagline:'',model:'model.glb',hero:'',groundColor:'#7fa66a',images:[],labels:[]};
+try{const r=await fetch('config.json',{cache:'no-cache'});if(r.ok)cfg={...cfg,...await r.json()}}catch(e){console.warn('config.json not loaded',e)}
+document.title=cfg.title+' – 3D Tour';
+$('title').textContent=$('ltitle').textContent=cfg.title;
+$('tagline').textContent=$('ltag').textContent=cfg.tagline||'';
+if(cfg.hero)$('loader').style.backgroundImage=`url("${cfg.hero}")`;
+
+/* ---------- renderer / scene ---------- */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
+const DAY=new THREE.Color(0xc9dfee),NIGHT=new THREE.Color(0x0b1322);
+scene.background=DAY.clone();scene.fog=new THREE.Fog(DAY.clone(),1e4,1e5);
+const camera=new THREE.PerspectiveCamera(40,1,.1,1e6);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=Math.PI*.49;
+controls.autoRotateSpeed=.5;
+const hemi=new THREE.HemisphereLight(0xe6f2ff,0x5d6b4c,1.1);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d8,2.2);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;
+scene.add(sun,sun.target);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(1,96),new THREE.MeshStandardMaterial({color:cfg.groundColor,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.visible=false;scene.add(ground);
+
+/* ---------- loaders ---------- */
+const draco=new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+const gltfLoader=new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+
+let model=null,box=new THREE.Box3(),size=new THREE.Vector3(),center=new THREE.Vector3(),R=50;
+const views={};
+const lstat=$('lstat'),lbar=$('lbar');
+const mb=n=>(n/1048576).toFixed(n>1048576*10?0:1)+' MB';
+
+function fixMaterials(root){
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  o.castShadow=o.receiveShadow=true;
+  (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+   if(!m)return;
+   m.side=THREE.DoubleSide;
+   // untextured near-black surfaces usually mean a lost texture: show them light grey instead
+   if(m.color&&!m.map&&m.color.r+m.color.g+m.color.b<.12)m.color.set(0xd8d3c8);
+   if('metalness' in m&&m.metalness>.9&&!m.metalnessMap)m.metalness=.2;
+   if(m.transparent&&m.opacity<.05)m.opacity=.35;
+   m.needsUpdate=true;
+  });
+ });
+}
+
+function frame(){
+ box.setFromObject(model);box.getSize(size);box.getCenter(center);
+ R=Math.max(size.x,size.z,size.y*1.5)/2||10;
+ const gy=box.min.y-.02*R;
+ ground.scale.setScalar(R*8);ground.position.set(center.x,gy,center.z);ground.visible=true;
+ scene.fog.near=R*4;scene.fog.far=R*12;
+ camera.near=R/500;camera.far=R*80;camera.updateProjectionMatrix();
+ controls.minDistance=R*.05;controls.maxDistance=R*10;
+ const s=sun.shadow.camera;s.left=s.bottom=-R*1.4;s.right=s.top=R*1.4;s.near=R*.1;s.far=R*8;s.updateProjectionMatrix();
+ sun.position.set(center.x+R*1.6,center.y+R*2.6,center.z+R*1.1);sun.target.position.copy(center);
+ const cy=center.y,h=size.y;
+ // distance that fits the whole site on screen, portrait or landscape
+ const vf=THREE.MathUtils.degToRad(camera.fov)/2,hf=Math.atan(Math.tan(vf)*camera.aspect);
+ const D=R*1.15/Math.sin(Math.min(vf,hf));
+ const at=(x,y,z)=>{const v=new THREE.Vector3(x,y,z).normalize().multiplyScalar(D);return[center.x+v.x,cy+v.y,center.z+v.z,center.x,cy,center.z]};
+ views.overview=at(1,.85,1.1);
+ views.front=at(0,.35,1);
+ views.side=at(1,.35,0);
+ views.top=[center.x+.001,cy+D,center.z+.001,center.x,cy,center.z];
+ views.street=[center.x+R*.35,box.min.y+Math.max(h*.08,1.7),center.z+R*1.05,center.x,box.min.y+h*.35,center.z];
+ setView('overview',true);
+}
+
+function showModel(root,name){
+ if(model)scene.remove(model);
+ model=root;fixMaterials(model);scene.add(model);frame();buildPins();
+ $('loader').classList.add('gone');
+ setTimeout(()=>$('hint').style.opacity=0,6000);
+ console.info('Loaded',name);
+}
+
+function loadURL(url,name){
+ $('lbtns').classList.remove('show');
+ lstat.textContent='Loading 3D model…';lbar.style.width='3%';
+ gltfLoader.load(url,g=>{lbar.style.width='100%';lstat.textContent='Preparing scene…';requestAnimationFrame(()=>showModel(g.scene,name))},
+  e=>{if(e.total){lbar.style.width=(5+90*e.loaded/e.total)+'%';lstat.textContent=`Loading 3D model · ${mb(e.loaded)} of ${mb(e.total)}`}
+      else if(e.loaded){lbar.style.width='50%';lstat.textContent='Loading 3D model · '+mb(e.loaded)}},
+  err=>{console.warn(err);lbar.style.width='0';
+      lstat.textContent=name===cfg.model?`Couldn't find ${cfg.model}. Add it to the repo, or open a file to preview.`:`Couldn't open ${name}. It may be too large for this device.`;
+      $('lbtns').classList.add('show');$('loader').classList.remove('gone')});
+}
+function loadFile(f){if(!f)return;$('loader').classList.remove('gone');const u=URL.createObjectURL(f);loadURL(u,f.name)}
+$('file').onchange=e=>loadFile(e.target.files[0]);
+$('file2').onchange=e=>loadFile(e.target.files[0]);
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer?.files?.[0])});
+
+/* ---------- views & toggles ---------- */
+let tw=null;
+function setView(k,instant){
+ const v=views[k];if(!v)return;
+ const p=new THREE.Vector3(v[0],v[1],v[2]),t=new THREE.Vector3(v[3],v[4],v[5]);
+ if(instant){camera.position.copy(p);controls.target.copy(t);tw=null}else tw={p,t};
+ document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===k));
+}
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+$('rotBtn').onclick=e=>{controls.autoRotate=!controls.autoRotate;e.currentTarget.classList.toggle('on',controls.autoRotate)};
+let night=false,nt=0;
+$('nightBtn').onclick=e=>{night=!night;e.currentTarget.classList.toggle('on',night);e.currentTarget.textContent=night?'Day':'Night'};
+let pinsOn=true;
+$('pinBtn').onclick=e=>{pinsOn=!pinsOn;e.currentTarget.classList.toggle('on',pinsOn);$('pins').style.display=pinsOn?'':'none'};
+$('fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
+canvas.addEventListener('pointerdown',()=>{tw=null;$('hint').style.opacity=0});
+
+/* ---------- pins & labels ---------- */
+const pinEls=[];
+function buildPins(){
+ const layer=$('pins');layer.innerHTML='';pinEls.length=0;
+ cfg.images.forEach((im,i)=>{
+  if(!Array.isArray(im.pos))return;
+  const b=document.createElement('button');b.className='pin';b.title=im.title||'';
+  b.innerHTML=`<span class="b" style="background-image:url('${im.file}')"></span><span class="t"></span>`;
+  b.onclick=()=>openLB(i);layer.appendChild(b);
+  pinEls.push({el:b,v:new THREE.Vector3(...im.pos)});
+ });
+ (cfg.labels||[]).forEach(l=>{
+  if(!Array.isArray(l.pos))return;
+  const d=document.createElement('div');d.className='lbl';d.textContent=l.text;layer.appendChild(d);
+  pinEls.push({el:d,v:new THREE.Vector3(...l.pos)});
+ });
+ $('pinBtn').style.display=pinEls.length?'':'none';
+}
+const tmp=new THREE.Vector3();
+function updatePins(){
+ if(!pinsOn||!pinEls.length)return;
+ const w=innerWidth,h=innerHeight;
+ for(const p of pinEls){
+  tmp.copy(p.v).project(camera);
+  const vis=tmp.z<1&&Math.abs(tmp.x)<1.1&&Math.abs(tmp.y)<1.1;
+  p.el.style.display=vis?'':'none';
+  if(vis)p.el.style.transform=`translate(${(tmp.x+1)/2*w}px,${(1-tmp.y)/2*h}px) translate(-50%,${p.el.classList.contains('pin')?'-100%':'-50%'})`;
+ }
+}
+
+/* ---------- gallery ---------- */
+const imgs=cfg.images||[];
+const grid=$('grid');
+if(!imgs.length)grid.innerHTML='<div class="empty">No images yet. Add them to the images folder and list them in config.json.</div>';
+imgs.forEach((im,i)=>{
+ const t=document.createElement('button');t.className='tile';
+ t.innerHTML=`<img loading="lazy" src="${im.file}" alt=""><span></span>${Array.isArray(im.pos)?'<em>On model</em>':''}`;
+ t.querySelector('span').textContent=im.title||('Image '+(i+1));
+ t.querySelector('img').onerror=()=>t.remove();
+ t.onclick=()=>openLB(i);grid.appendChild(t);
+});
+const sheet=$('sheet');
+const openSheet=()=>{sheet.classList.add('open');sheet.setAttribute('aria-hidden','false')};
+const closeSheet=()=>{sheet.classList.remove('open');sheet.setAttribute('aria-hidden','true')};
+$('galBtn').onclick=openSheet;$('lgal').onclick=openSheet;$('sheetX').onclick=closeSheet;
+sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
+if(!imgs.length)$('galBtn').style.display='none';
+
+/* ---------- lightbox ---------- */
+const lb=$('lb');let cur=0;
+function openLB(i){cur=(i+imgs.length)%imgs.length;const im=imgs[cur];
+ const img=$('lbimg');img.style.opacity=0;img.onload=()=>img.style.opacity=1;img.src=im.file;img.alt=im.title||'';
+ $('lbt').textContent=im.title||'';$('lbc').textContent=im.caption||'';
+ $('lbn').textContent=`${cur+1} / ${imgs.length}`;
+ const go=$('lbGo');go.hidden=!(Array.isArray(im.pos)&&model);
+ $('lbP').style.display=$('lbN').style.display=imgs.length>1?'':'none';
+ lb.classList.add('open');lb.setAttribute('aria-hidden','false');}
+const closeLB=()=>{lb.classList.remove('open');lb.setAttribute('aria-hidden','true')};
+$('lbX').onclick=closeLB;$('lbP').onclick=()=>openLB(cur-1);$('lbN').onclick=()=>openLB(cur+1);
+$('lbGo').onclick=()=>{const p=new THREE.Vector3(...imgs[cur].pos);
+ const dir=camera.position.clone().sub(controls.target).normalize();
+ tw={t:p,p:p.clone().add(dir.multiplyScalar(R*.6)).setY(Math.max(p.y+R*.25,box.min.y+2))};
+ closeLB();closeSheet();controls.autoRotate=false;$('rotBtn').classList.remove('on')};
+let sx=null;
+$('lbstage').addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
+$('lbstage').addEventListener('touchend',e=>{if(sx==null)return;const d=e.changedTouches[0].clientX-sx;if(Math.abs(d)>50)openLB(cur+(d<0?1:-1));sx=null});
+addEventListener('keydown',e=>{
+ if(lb.classList.contains('open')){if(e.key==='ArrowRight')openLB(cur+1);else if(e.key==='ArrowLeft')openLB(cur-1);else if(e.key==='Escape')closeLB()}
+ else if(e.key==='Escape')closeSheet();
+});
+
+/* ---------- edit mode: ?edit → tap model to read a position for config.json ---------- */
+if(EDIT){
+ $('toast').classList.add('show');
+ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
+ canvas.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+ canvas.addEventListener('pointerup',e=>{
+  if(!model||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
+  const hit=ray.intersectObject(model,true)[0];if(!hit)return;
+  const q=hit.point;$('tpos').textContent=`[${q.x.toFixed(2)}, ${q.y.toFixed(2)}, ${q.z.toFixed(2)}]`;
+ });
+ $('tcopy').onclick=()=>{navigator.clipboard?.writeText($('tpos').textContent).catch(()=>{})};
+}
+
+/* ---------- loop ---------- */
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const bg=new THREE.Color();
+renderer.setAnimationLoop(()=>{
+ nt+=((night?1:0)-nt)*.06;
+ bg.copy(DAY).lerp(NIGHT,nt);scene.background.copy(bg);scene.fog.color.copy(bg);
+ hemi.intensity=1.1-.8*nt;sun.intensity=2.2-2*nt;renderer.toneMappingExposure=1.05-.35*nt;
+ if(tw){camera.position.lerp(tw.p,.07);controls.target.lerp(tw.t,.07);if(camera.position.distanceTo(tw.p)<R*.002)tw=null}
+ controls.update();renderer.render(scene,camera);updatePins();
+});
+
+loadURL(cfg.model,cfg.model);
+</script>
+</body>
+</html>
