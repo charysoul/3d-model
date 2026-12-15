@@ -211,7 +211,7 @@ const $=id=>document.getElementById(id);
 const EDIT=new URLSearchParams(location.search).has('edit');
 
 /* ---------- config ---------- */
-let cfg={title:'3D Site Tour',tagline:'',model:'model.glb',hero:'',groundColor:'#7fa66a',images:[],labels:[]};
+let cfg={title:'3D Site Tour',tagline:'',model:'model.glb',hero:'',groundColor:'#5f8a52',images:[],labels:[]};
 try{const r=await fetch('config.json',{cache:'no-cache'});if(r.ok)cfg={...cfg,...await r.json()}}catch(e){console.warn('config.json not loaded',e)}
 document.title=cfg.title+' – 3D Tour';
 $('title').textContent=$('ltitle').textContent=cfg.title;
@@ -288,9 +288,53 @@ function frame(){
  setView('overview',true);
 }
 
+
+/* ---------- surroundings: forest ring and optional satellite ground ---------- */
+let surr=null;
+function buildSurroundings(){
+ if(surr){scene.remove(surr);surr.traverse(o=>{o.geometry&&o.geometry.dispose()});surr=null}
+ const cs=cfg.surroundings||{},sat=cs.satellite;
+ surr=new THREE.Group();scene.add(surr);
+ const gy=box.min.y-.02*R;
+ if(cs.groundColor)ground.material.color.set(cs.groundColor);
+ if(sat&&sat.image){
+  new THREE.TextureLoader().load(sat.image,t=>{
+   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+   const w=sat.widthM||R*6,h=w*t.image.height/t.image.width;
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,polygonOffset:true,polygonOffsetFactor:-2,toneMapped:false}));
+   m.rotation.x=-Math.PI/2;m.rotation.z=THREE.MathUtils.degToRad(sat.rotation||0);
+   const o=sat.offset||[0,0];m.position.set(center.x+o[0],gy+.02,center.z+o[1]);
+   m.userData.sat=true;surr.add(m);satMesh=m;
+  },undefined,()=>console.warn('satellite image not found'));
+ }
+ if(cs.forest!==false&&!(sat&&sat.image&&cs.forest!==true)){
+  const mobile=innerWidth<700,N=cs.trees||(mobile?1400:3500);
+  const g=new THREE.IcosahedronGeometry(1,1);g.translate(0,.75,0);
+  const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+  const im=new THREE.InstancedMesh(g,mat,N);
+  const hx=size.x/2+R*.1,hz=size.z/2+R*.1,span=R*3.2,col=new THREE.Color(),mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),ps=new THREE.Vector3();
+  const base=cs.treeColor||'#3f6d3a';let n=0,tries=0;
+  while(n<N&&tries<N*20){tries++;
+   const x=(Math.random()*2-1)*span,z=(Math.random()*2-1)*span;
+   const inX=Math.abs(x)<hx,inZ=Math.abs(z)<hz;
+   if(inX&&inZ)continue;
+   const d=Math.hypot(Math.max(Math.abs(x)-hx,0),Math.max(Math.abs(z)-hz,0));
+   if(d>R*2.1||Math.random()>1.2-d/(R*1.6))continue;
+   const h=R*.028*(.7+Math.random()*.9);
+   ps.set(center.x+x,gy-h*.1,center.z+z);sc.set(h,h*(.85+Math.random()*.4),h);
+   q.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.random()*6.28);
+   mtx.compose(ps,q,sc);im.setMatrixAt(n,mtx);
+   col.set(base).offsetHSL((Math.random()-.5)*.05,(Math.random()-.5)*.12,(Math.random()-.5)*.14);im.setColorAt(n,col);n++;
+  }
+  im.count=n;im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;
+  surr.add(im);
+ }
+}
+let satMesh=null;
+
 function showModel(root,name){
  if(model)scene.remove(model);
- model=root;fixMaterials(model);scene.add(model);frame();buildPins();
+ model=root;fixMaterials(model);scene.add(model);frame();buildSurroundings();buildPins();
  $('loader').classList.add('gone');
  setTimeout(()=>$('hint').style.opacity=0,6000);
  console.info('Loaded',name);

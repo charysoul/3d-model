@@ -3,7 +3,7 @@
   "tagline": "Bungalow plots \u00b7 3D site tour",
   "model": "model.glb",
   "hero": "images/aerial-view.jpg",
-  "groundColor": "#7fa66a",
+  "groundColor": "#5f8a52",
   "images": [
     {
       "file": "images/aerial-view.jpg",
@@ -19,5 +19,10 @@
     "lat": null,
     "lng": null
   },
-  "views360": []
+  "views360": [],
+  "surroundings": {
+    "forest": true,
+    "trees": 3500,
+    "treeColor": "#3f6d3a"
+  }
 }

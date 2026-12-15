@@ -92,3 +92,24 @@ In `config.json`:
 - With `lat` and `lng` set, the Location panel shows an embedded map. Without them it shows only the Google Maps buttons.
 - `"image"` is an equirectangular (2:1) panorama stored in `images/`. It opens in the built-in viewer. Use JPG, about 4096 px wide.
 - `"url"` opens an external 360 page in a new tab.
+
+## Surroundings
+
+In `config.json`:
+
+```json
+"surroundings": {
+  "forest": true,
+  "trees": 3500,
+  "treeColor": "#3f6d3a",
+  "satellite": {
+    "image": "images/satellite.jpg",
+    "widthM": 600,
+    "rotation": 0,
+    "offset": [0, 0]
+  }
+}
+```
+
+- `forest` plants a ring of trees around the site. Set it to `false` to remove them. If a satellite image is set, the trees are hidden unless you also set `"forest": true`.
+- `satellite` lays a top-down photo of the area under the model. `widthM` is the real width of the photo in metres, `rotation` turns it in degrees, and `offset` moves it `[east, south]` in metres. Change these until the roads and plot edges line up with the model.
