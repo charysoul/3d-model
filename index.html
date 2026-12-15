@@ -39,11 +39,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ib{border-radius:12px;padding:9px 12px;font-size:13px;display:flex;align-items:center;gap:6px}
 .ib svg{width:17px;height:17px}
 .ib:hover{background:rgba(255,255,255,.12)}
+@media (max-width:600px){.ib span{display:none}.ib{padding:10px}.brand{max-width:46vw}.tbtns{gap:5px}}
 </style>
 <div class="top">
   <div class="brand glass"><b id="title">3D Site Tour</b><span id="tagline"></span></div>
   <div class="tbtns">
     <button class="ib glass" id="galBtn" aria-label="Open image gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg><span>Gallery</span></button>
+    <button class="ib glass" id="locBtn" aria-label="Location" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Location</span></button>
+    <button class="ib glass" id="panBtn" aria-label="360 views" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="4.5"/><path d="M5 9.5 12 4l7 5.5"/></svg><span>360°</span></button>
     <button class="ib glass" id="fsBtn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </div>
 </div>
@@ -151,6 +154,36 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
   <div class="lbcap"><b id="lbt"></b><p id="lbc"></p><button class="sbtn" id="lbGo" hidden>Show on model</button></div>
 </div>
+
+
+<!-- location + 360 panels -->
+<style>
+.sheet2{position:fixed;inset:0;background:rgba(5,9,13,.6);display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+.sheet2.open{opacity:1;pointer-events:auto}
+.sheet2 .sbody{width:min(900px,100%)}
+.map{width:100%;height:min(46vh,380px);border:0;border-radius:12px;background:#1b2631;display:block}
+.addr{margin:0 0 10px;color:var(--mut);font-size:13px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.acts a{text-decoration:none;color:#20160a;background:var(--acc);font-weight:600;font-size:13px;border-radius:10px;padding:10px 14px}
+.acts a.s{background:rgba(255,255,255,.1);color:var(--fg);font-weight:500;border:1px solid var(--line)}
+#pano{position:fixed;inset:0;background:#000;display:none}
+#pano.open{display:block}
+#pano canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#pano .pt{position:absolute;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#pano .pt b{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
+#pano .pt .x{pointer-events:auto}
+</style>
+<div id="locSheet" class="sheet2" aria-hidden="true"><div class="sbody glass">
+  <div class="shead"><b id="locT">Location</b><button class="x" id="locX" aria-label="Close">×</button></div>
+  <p class="addr" id="locA"></p>
+  <iframe class="map" id="locMap" title="Map" loading="lazy" style="display:none"></iframe>
+  <div class="acts" id="locActs"></div>
+</div></div>
+<div id="panSheet" class="sheet2" aria-hidden="true"><div class="sbody glass">
+  <div class="shead"><b>360° views</b><button class="x" id="panX" aria-label="Close">×</button></div>
+  <div class="grid" id="panGrid"></div>
+</div></div>
+<div id="pano" aria-hidden="true"><canvas id="pcv"></canvas><div class="pt"><b id="pnm"></b><button class="x" id="pclose" aria-label="Close">×</button></div></div>
 
 <!-- edit-mode toast (open the page with ?edit to pick pin positions) -->
 <style>
@@ -379,6 +412,71 @@ if(EDIT){
   const q=hit.point;$('tpos').textContent=`[${q.x.toFixed(2)}, ${q.y.toFixed(2)}, ${q.z.toFixed(2)}]`;
  });
  $('tcopy').onclick=()=>{navigator.clipboard?.writeText($('tpos').textContent).catch(()=>{})};
+}
+
+
+/* ---------- location ---------- */
+const loc=cfg.location;
+if(loc&&(loc.mapsUrl||(loc.lat&&loc.lng))){
+ $('locBtn').style.display='';
+ $('locT').textContent=loc.name||'Location';$('locA').textContent=loc.address||'';
+ const acts=$('locActs');
+ const has=loc.lat&&loc.lng;
+ const open=loc.mapsUrl||`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`;
+ const dir=has?`https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`:open;
+ acts.innerHTML=`<a href="${open}" target="_blank" rel="noopener">Open in Google Maps</a><a class="s" href="${dir}" target="_blank" rel="noopener">Directions</a>`;
+ if(has){const d=.006,b=`${loc.lng-d},${loc.lat-d*.6},${+loc.lng+d},${+loc.lat+d*.6}`;
+  const f=$('locMap');f.style.display='';f.src=`https://www.openstreetmap.org/export/embed.html?bbox=${b}&layer=mapnik&marker=${loc.lat},${loc.lng}`}
+ const ls=$('locSheet');
+ $('locBtn').onclick=()=>{ls.classList.add('open')};
+ $('locX').onclick=()=>ls.classList.remove('open');
+ ls.onclick=e=>{if(e.target===ls)ls.classList.remove('open')};
+}
+
+/* ---------- 360 views ---------- */
+const v360=cfg.views360||[];
+if(v360.length){
+ $('panBtn').style.display='';
+ const ps=$('panSheet'),pg=$('panGrid');
+ v360.forEach(v=>{
+  const t=document.createElement(v.image?'button':'a');t.className='tile';
+  if(!v.image){t.href=v.url;t.target='_blank';t.rel='noopener';t.style.textDecoration='none';t.style.color='inherit'}
+  t.innerHTML=(v.thumb||v.image?`<img loading="lazy" src="${v.thumb||v.image}" alt="">`:'<div style="aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;font-size:30px">🌐</div>')+'<span></span><em>360°</em>';
+  t.querySelector('span').textContent=v.title||'360 view';
+  if(v.image)t.onclick=()=>openPano(v);
+  pg.appendChild(t);
+ });
+ $('panBtn').onclick=()=>ps.classList.add('open');
+ $('panX').onclick=()=>ps.classList.remove('open');
+ ps.onclick=e=>{if(e.target===ps)ps.classList.remove('open')};
+}
+let P=null;
+function openPano(v){
+ const el=$('pano');el.classList.add('open');$('pnm').textContent=v.title||'360 view';
+ if(!P){
+  const cv=$('pcv');const r=new THREE.WebGLRenderer({canvas:cv,antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,1,.1,100);
+  const mat=new THREE.MeshBasicMaterial({side:THREE.BackSide});
+  const sph=new THREE.Mesh(new THREE.SphereGeometry(50,64,40),mat);sph.scale.x=-1;sc.add(sph);
+  P={r,sc,cam,mat,lon:0,lat:0,fov:75,tex:null};
+  let d=null;
+  cv.addEventListener('pointerdown',e=>{d={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+  cv.addEventListener('pointermove',e=>{if(!d)return;const k=P.fov/600;P.lon-=(e.clientX-d.x)*k;P.lat=Math.max(-85,Math.min(85,P.lat+(e.clientY-d.y)*k));d={x:e.clientX,y:e.clientY}});
+  const up=()=>{d=null;cv.style.cursor='grab'};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('wheel',e=>{e.preventDefault();P.fov=Math.max(30,Math.min(100,P.fov+e.deltaY*.05))},{passive:false});
+  let pd=0;cv.addEventListener('touchmove',e=>{if(e.touches.length==2){const a=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(pd)P.fov=Math.max(30,Math.min(100,P.fov-(a-pd)*.12));pd=a}},{passive:true});
+  cv.addEventListener('touchend',()=>pd=0);
+  $('pclose').onclick=()=>{el.classList.remove('open')};
+  addEventListener('keydown',e=>{if(e.key==='Escape')el.classList.remove('open')});
+  r.setAnimationLoop(()=>{if(!el.classList.contains('open'))return;
+   const w=innerWidth,h=innerHeight;if(cv.width!==Math.floor(w*r.getPixelRatio()))r.setSize(w,h,false);
+   P.cam.aspect=w/h;P.cam.fov=P.fov;P.cam.updateProjectionMatrix();
+   const ph=THREE.MathUtils.degToRad(90-P.lat),th=THREE.MathUtils.degToRad(P.lon);
+   P.cam.lookAt(Math.sin(ph)*Math.cos(th),Math.cos(ph),Math.sin(ph)*Math.sin(th));
+   r.render(P.sc,P.cam)});
+ }
+ P.lon=v.heading||0;P.lat=0;P.fov=75;
+ new THREE.TextureLoader().load(v.image,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(P.tex)P.tex.dispose();P.tex=t;P.mat.map=t;P.mat.needsUpdate=true},undefined,()=>{$('pnm').textContent=(v.title||'360 view')+' · image not found'});
 }
 
 /* ---------- loop ---------- */

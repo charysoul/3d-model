@@ -70,3 +70,25 @@ After any change (new images, labels, a new model), commit and push again in Git
 ## Testing on your computer
 
 Opening `index.html` by double-clicking won't load the model, because browsers block that. Either push to GitHub and use the Pages link, or run `python -m http.server` in this folder and open `http://localhost:8000`.
+
+## Location and 360° views
+
+In `config.json`:
+
+```json
+"location": {
+  "name": "GHR Callisto",
+  "address": "Village, Taluka, State",
+  "mapsUrl": "https://maps.app.goo.gl/...",
+  "lat": 15.4000,
+  "lng": 73.9000
+},
+"views360": [
+  { "title": "Entrance gate", "image": "images/360-gate.jpg" },
+  { "title": "Club house", "url": "https://360eye.in/..." }
+]
+```
+
+- With `lat` and `lng` set, the Location panel shows an embedded map. Without them it shows only the Google Maps buttons.
+- `"image"` is an equirectangular (2:1) panorama stored in `images/`. It opens in the built-in viewer. Use JPG, about 4096 px wide.
+- `"url"` opens an external 360 page in a new tab.

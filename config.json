@@ -1,6 +1,6 @@
 {
   "title": "GHR Callisto",
-  "tagline": "Bungalow plots · 3D site tour",
+  "tagline": "Bungalow plots \u00b7 3D site tour",
   "model": "model.glb",
   "hero": "images/aerial-view.jpg",
   "groundColor": "#7fa66a",
@@ -11,5 +11,13 @@
       "caption": "Bird's-eye render of the full layout"
     }
   ],
-  "labels": []
+  "labels": [],
+  "location": {
+    "name": "GHR Callisto",
+    "address": "",
+    "mapsUrl": "https://maps.app.goo.gl/QdzLHo2yDR6N8xqh7?g_st=aw",
+    "lat": null,
+    "lng": null
+  },
+  "views360": []
 }
